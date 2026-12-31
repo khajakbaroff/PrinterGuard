@@ -1,0 +1,17 @@
+# Build outputs
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+
+# Visual Studio / Editor files
+.vs/
+*.user
+*.suo
+*.cache
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
