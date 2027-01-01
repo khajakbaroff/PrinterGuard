@@ -369,6 +369,7 @@ namespace PrinterGuard.Services
             if (printer != null)
             {
                 sb.AppendLine("Tanlangan printer: " + printer.Name);
+                sb.AppendLine("Brend / Turi: " + printer.BrandLabel + "  |  Ulanish: " + printer.ConnectionLabel);
                 sb.AppendLine("Drayver: " + printer.DriverName);
                 sb.AppendLine("Port: " + printer.PortName);
                 sb.AppendLine("Holat: " + printer.StatusSummary);
@@ -380,8 +381,12 @@ namespace PrinterGuard.Services
                     sb.AppendLine("[ESLATMA - EPSON V4 DRAYVER]");
                     sb.AppendLine("Kompyuterda Microsoft 'Epson ESC/P-R V4 Class Driver' o'rnatilgan.");
                     sb.AppendLine("PrinterGuard golovka chistkasini to'g'ridan-to'g'ri USB kanali orqali yuboradi.");
-                    sb.AppendLine("Qo'shimcha rasmiy imkoniyatlar (masalan, Epson Status Monitor) uchun epson.com dan");
-                    sb.AppendLine("L3200 rasmiy drayverini ham o'rnatib olishingiz mumkin.");
+                }
+                else if (printer.IsNetwork)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("[TARMOQ PRINTERI]");
+                    sb.AppendLine("Wi-Fi / LAN aloqasi va siyoh/toner darajasini 'Tarmoq va Xatolar' bo'limidan Ping/SNMP orqali tekshirishingiz mumkin.");
                 }
             }
             else
