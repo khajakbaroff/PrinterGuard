@@ -10,7 +10,7 @@ namespace PrinterGuard.Services
     public class PrinterMonitorService
     {
         private readonly StorageService _storage;
-        private readonly HashSet<string> _activeJobKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> _activeJobPages = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public PrinterMonitorService(StorageService storage)
         {
@@ -44,7 +44,7 @@ namespace PrinterGuard.Services
 
             // 2. Query Jobs first so we can map counts onto printers
             var jobsByPrinter = new Dictionary<string, List<PrintJobInfo>>(StringComparer.OrdinalIgnoreCase);
-            var currentJobKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var currentJobPages = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             int stuckMinutes = _storage.Settings.StuckJobThresholdMinutes;
 
             try
@@ -65,11 +65,13 @@ namespace PrinterGuard.Services
                             int statusMask = SafeInt(mo["StatusMask"]);
                             string rawStatus = SafeStr(mo["JobStatus"]);
                             DateTime? submitted = ParseWmiDate(SafeStr(mo["TimeSubmitted"]));
+                            int pagesPrinted = SafeInt(mo["PagesPrinted"]);
+                            int totalPages = SafeInt(mo["TotalPages"]);
 
-                            bool isError = (statusMask & 0x0002) != 0 // Error
-                                || (statusMask & 0x0040) != 0 // PaperOut
-                                || (statusMask & 0x0080) != 0 // Offline
-                                || (statusMask & 0x0100) != 0 // User Intervention
+                            bool isError = (statusMask & 0x0002) != 0
+                                || (statusMask & 0x0040) != 0
+                                || (statusMask & 0x0080) != 0
+                                || (statusMask & 0x0100) != 0
                                 || rawStatus.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0;
 
                             bool isDeleting = (statusMask & 0x0004) != 0;
@@ -88,8 +90,8 @@ namespace PrinterGuard.Services
                                 DocumentName = string.IsNullOrWhiteSpace(SafeStr(mo["Document"])) ? "Nomsiz hujjat" : SafeStr(mo["Document"]),
                                 Owner = SafeStr(mo["Owner"]),
                                 StatusText = TranslateJobStatus(statusMask, rawStatus),
-                                PagesPrinted = SafeInt(mo["PagesPrinted"]),
-                                TotalPages = SafeInt(mo["TotalPages"]),
+                                PagesPrinted = pagesPrinted,
+                                TotalPages = totalPages,
                                 SizeBytes = SafeLong(mo["Size"]),
                                 SubmittedLocal = submitted,
                                 IsError = isError,
@@ -102,37 +104,36 @@ namespace PrinterGuard.Services
                             jobsByPrinter[printerName].Add(job);
 
                             string key = printerName + "#" + jobId;
-                            currentJobKeys.Add(key);
+                            currentJobPages[key] = Math.Max(1, Math.Max(pagesPrinted, totalPages));
                         }
                     }
                 }
             }
             catch
             {
-                // Ignore transient WMI job query issues
             }
 
-            // Detect completed jobs -> automatically update LastPrinted activity for anti-clog tracking
-            foreach (string prevKey in _activeJobKeys)
+            // Detect completed jobs -> update LastPrinted + usage stats
+            foreach (var kv in _activeJobPages)
             {
-                if (!currentJobKeys.Contains(prevKey))
+                if (!currentJobPages.ContainsKey(kv.Key))
                 {
-                    int sep = prevKey.LastIndexOf('#');
+                    int sep = kv.Key.LastIndexOf('#');
                     if (sep > 0)
                     {
-                        string pName = prevKey.Substring(0, sep);
-                        _storage.RecordPrinterActivity(pName);
+                        string pName = kv.Key.Substring(0, sep);
+                        _storage.RecordCompletedPrintJob(pName, kv.Value);
                     }
                 }
             }
-            _activeJobKeys.Clear();
-            foreach (string k in currentJobKeys) _activeJobKeys.Add(k);
+            _activeJobPages.Clear();
+            foreach (var kv in currentJobPages) _activeJobPages[kv.Key] = kv.Value;
 
             // 3. Query Printers
             try
             {
                 using (var searcher = new ManagementObjectSearcher(
-                    "SELECT Name, DriverName, PortName, Default, WorkOffline, PrinterStatus, DetectedErrorState, PrinterState, ExtendedPrinterStatus FROM Win32_Printer"))
+                    "SELECT Name, DriverName, PortName, Default, WorkOffline, PrinterStatus, DetectedErrorState, PrinterState, Shared, Network FROM Win32_Printer"))
                 using (var results = searcher.Get())
                 {
                     foreach (ManagementObject mo in results)
@@ -144,6 +145,8 @@ namespace PrinterGuard.Services
                             string port = SafeStr(mo["PortName"]);
                             bool isDefault = SafeBool(mo["Default"]);
                             bool workOffline = SafeBool(mo["WorkOffline"]);
+                            bool isShared = SafeBool(mo["Shared"]);
+                            bool wmiNetwork = SafeBool(mo["Network"]);
                             int status = SafeInt(mo["PrinterStatus"]);
                             int errState = SafeInt(mo["DetectedErrorState"]);
                             int stateFlags = SafeInt(mo["PrinterState"]);
@@ -156,10 +159,24 @@ namespace PrinterGuard.Services
                                 || name.IndexOf("XPS", StringComparison.OrdinalIgnoreCase) >= 0
                                 || name.IndexOf("Fax", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                            bool isEpson = name.IndexOf("EPSON", StringComparison.OrdinalIgnoreCase) >= 0
-                                || driver.IndexOf("EPSON", StringComparison.OrdinalIgnoreCase) >= 0;
-
+                            PrinterBrand brand = DetectBrand(name, driver);
+                            bool isEpson = brand == PrinterBrand.Epson;
                             bool isV4 = driver.IndexOf("V4 Class Driver", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                            bool isNetPort = wmiNetwork
+                                || port.StartsWith("IP_", StringComparison.OrdinalIgnoreCase)
+                                || port.StartsWith("WSD", StringComparison.OrdinalIgnoreCase)
+                                || port.StartsWith("\\\\", StringComparison.OrdinalIgnoreCase)
+                                || port.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                                || System.Text.RegularExpressions.Regex.IsMatch(port, @"^\d{1,3}(\.\d{1,3}){3}");
+
+                            string connLabel = isVirtual
+                                ? "Virtual"
+                                : (port.StartsWith("\\\\")
+                                    ? "Ulashilgan (Shared)"
+                                    : (isNetPort
+                                        ? "Wi-Fi / Tarmoq"
+                                        : (port.StartsWith("USB", StringComparison.OrdinalIgnoreCase) ? "USB (" + port + ")" : port)));
 
                             List<PrintJobInfo> pJobs;
                             jobsByPrinter.TryGetValue(name, out pJobs);
@@ -178,8 +195,13 @@ namespace PrinterGuard.Services
                                 IsDefault = isDefault,
                                 IsEpson = isEpson,
                                 IsVirtual = isVirtual,
+                                IsNetwork = isNetPort,
+                                IsShared = isShared || port.StartsWith("\\\\"),
                                 IsOffline = isOffline,
                                 IsPaused = isPaused,
+                                Brand = brand,
+                                BrandLabel = BrandToLabel(brand),
+                                ConnectionLabel = connLabel,
                                 PrinterStatusCode = status,
                                 DetectedErrorState = errState,
                                 PrinterStateFlags = stateFlags,
@@ -200,15 +222,14 @@ namespace PrinterGuard.Services
                 _storage.AddLog(LogLevel.Error, "Monitoring", "-", "Printerlar ro'yxatini olishda xato: " + ex.Message);
             }
 
-            // Sort: physical Epson first, then physical default, then other physical, then virtual
+            // Sort: physical default/Epson first, then other physical, then virtual
             snapshot.Printers = snapshot.Printers
                 .OrderBy(p => p.IsVirtual ? 1 : 0)
-                .ThenByDescending(p => p.IsEpson)
                 .ThenByDescending(p => p.IsDefault)
+                .ThenByDescending(p => p.IsEpson)
                 .ThenBy(p => p.Name)
                 .ToList();
 
-            // Compute overall severity focusing on primary or physical printers
             var physical = snapshot.Printers.Where(p => !p.IsVirtual).ToList();
             var targetList = physical.Count > 0 ? physical : snapshot.Printers;
             if (targetList.Any(p => p.Severity == HealthSeverity.Error))
@@ -221,54 +242,82 @@ namespace PrinterGuard.Services
             return snapshot;
         }
 
+        private static PrinterBrand DetectBrand(string name, string driver)
+        {
+            string combined = ((name ?? "") + " " + (driver ?? "")).ToUpperInvariant();
+            if (combined.Contains("EPSON")) return PrinterBrand.Epson;
+            if (combined.Contains("CANON")) return PrinterBrand.Canon;
+            if (combined.Contains("HP ") || combined.Contains("HEWLETT") || combined.Contains("LASERJET") || combined.Contains("DESKJET") || combined.Contains("SMART TANK")) return PrinterBrand.HP;
+            if (combined.Contains("BROTHER")) return PrinterBrand.Brother;
+            if (combined.Contains("KYOCERA") || combined.Contains("ECOSYS") || combined.Contains("TASKALFA")) return PrinterBrand.Kyocera;
+            if (combined.Contains("SAMSUNG") || combined.Contains("XEROX")) return PrinterBrand.Samsung;
+            if (combined.Contains("XPRINTER") || combined.Contains("POS") || combined.Contains("THERMAL") || combined.Contains("58MM") || combined.Contains("80MM") || combined.Contains("RECEIPT") || combined.Contains("RONGTA"))
+                return PrinterBrand.ThermalPos;
+            return PrinterBrand.Universal;
+        }
+
+        private static string BrandToLabel(PrinterBrand brand)
+        {
+            switch (brand)
+            {
+                case PrinterBrand.Epson: return "EPSON";
+                case PrinterBrand.Canon: return "CANON";
+                case PrinterBrand.HP: return "HP";
+                case PrinterBrand.Brother: return "BROTHER";
+                case PrinterBrand.Kyocera: return "KYOCERA";
+                case PrinterBrand.Samsung: return "SAMSUNG / XEROX";
+                case PrinterBrand.ThermalPos: return "CHEK / POS";
+                default: return "UNIVERSAL";
+            }
+        }
+
         private static void EvaluatePrinterHealth(PrinterInfo p)
         {
             int flags = p.PrinterStateFlags;
             int err = p.DetectedErrorState;
 
-            // Check severe hardware/error flags first
-            if ((flags & 0x0008) != 0 || err == 8) // Paper Jam
+            if ((flags & 0x0008) != 0 || err == 8)
             {
                 p.Severity = HealthSeverity.Error;
                 p.StatusSummary = "Qog'oz tiqilib qolgan";
                 p.DiagnosticDetails = "Printer ichida qog'oz tiqilib qolganligi aniqlandi.";
-                p.RecommendedAction = "Printer qopqog'ini ochib tiqilgan qog'ozni ehtiyotkorlik bilan chiqarib oling, so'ng 'Tuzatish' tugmasini bosing.";
+                p.RecommendedAction = "Printer qopqog'ini ochib tiqilgan qog'ozni ehtiyotkorlik bilan chiqarib oling, so'ng '1 Tugmada Tuzatish'ni bosing.";
                 return;
             }
 
-            if ((flags & 0x0010) != 0 || err == 4) // Paper Out
+            if ((flags & 0x0010) != 0 || err == 4)
             {
                 p.Severity = HealthSeverity.Error;
                 p.StatusSummary = "Qog'oz tugagan";
-                p.DiagnosticDetails = "Printer lotogida qog'oz yo'q yoki noto'g'ri qo'yilgan.";
-                p.RecommendedAction = "Qog'oz soling va printerdagi qog'oz tugmasini bosing.";
+                p.DiagnosticDetails = "Printer lotogida qog'oz yo'q yoki sensor qog'ozni ko'rmayapti.";
+                p.RecommendedAction = "Qog'oz soling, cheklagichlarni to'g'rilang va printerdagi qog'oz tugmasini bosing.";
                 return;
             }
 
-            if ((flags & 0x400000) != 0 || err == 7) // Door Open
+            if ((flags & 0x400000) != 0 || err == 7)
             {
                 p.Severity = HealthSeverity.Error;
                 p.StatusSummary = "Qopqoq ochiq";
-                p.DiagnosticDetails = "Printer yuqori qopqog'i yoki skaner qismi yopilmagan.";
-                p.RecommendedAction = "Printer qopqog'ini mahkam yoping.";
+                p.DiagnosticDetails = "Printer qopqog'i yoki kartrij bo'limi yopilmagan.";
+                p.RecommendedAction = "Printer qopqog'ini chertguncha mahkam yoping.";
                 return;
             }
 
-            if ((flags & 0x40000) != 0 || err == 6) // No Toner / Ink
+            if ((flags & 0x40000) != 0 || err == 6)
             {
                 p.Severity = HealthSeverity.Error;
-                p.StatusSummary = "Siyoh tugagan / xatolik";
-                p.DiagnosticDetails = "Siyoh darajasi kritik yoki siyoh tizimida xatolik bor.";
-                p.RecommendedAction = "Siyoh idishlarini (EcoTank) tekshiring va kerak bo'lsa to'ldiring.";
+                p.StatusSummary = "Siyoh / Toner tugagan";
+                p.DiagnosticDetails = "Siyoh yoki toner darajasi kritik holatda.";
+                p.RecommendedAction = "Siyoh idishlari yoki toner kartrijini tekshiring va to'ldiring.";
                 return;
             }
 
-            if ((flags & 0x0002) != 0 || err == 11 || err == 9) // General Error / Service Requested
+            if ((flags & 0x0002) != 0 || err == 11 || err == 9)
             {
                 p.Severity = HealthSeverity.Error;
                 p.StatusSummary = "Printer xatoligi";
-                p.DiagnosticDetails = "Printer xatolik holatida (ehtimol USB uzilgan, qog'oz/pampers xatosi yoki drayver muammosi).";
-                p.RecommendedAction = "'1 Tugmada Tuzatish'ni bosing. Agar Epson chiroqlari navbatma-navbat yonsa, pampers (Waste Ink Pad) to'lgan bo'lishi mumkin.";
+                p.DiagnosticDetails = "Printer xatolik holatida (USB/Wi-Fi uzilishi, pampers to'lishi yoki drayver muammosi bo'lishi mumkin).";
+                p.RecommendedAction = "'1 Tugmada Tuzatish'ni bosing. Chiroqlar yonib-o'chsa 'Tarmoq va Xatolar' bo'limidan xato kodini tekshiring.";
                 return;
             }
 
@@ -277,7 +326,7 @@ namespace PrinterGuard.Services
                 p.Severity = HealthSeverity.Error;
                 p.StatusSummary = "Navbatda hujjat qotib qolgan";
                 p.DiagnosticDetails = string.Format("Navbatda {0} ta xatoli / {1} ta qotib qolgan hujjat bor.", p.ErrorJobCount, p.StuckJobCount);
-                p.RecommendedAction = "'1 Tugmada Tuzatish' yoki 'Spoolerni qayta ishga tushirish' orqali navbatni tozalang.";
+                p.RecommendedAction = "'1 Tugmada Tuzatish' yoki 'Spooler Restart' orqali navbatni tozalang.";
                 return;
             }
 
@@ -294,21 +343,25 @@ namespace PrinterGuard.Services
             {
                 p.Severity = HealthSeverity.Warning;
                 p.StatusSummary = "Offline (Ulanmagan / O'chiq)";
-                p.DiagnosticDetails = "Printer o'chirilgan, USB kabel uzilgan yoki 'Use Printer Offline' rejimi yoqilgan.";
-                p.RecommendedAction = "Printer tokda va USB kabel ulanganligini tekshiring, so'ng '1 Tugmada Tuzatish'ni bosing.";
+                p.DiagnosticDetails = p.IsNetwork
+                    ? "Wi-Fi/Tarmoq printeriga ulanib bo'lmayapti (o'chiq, IP o'zgargan yoki Windows tarmoq xatosi)."
+                    : "Printer o'chirilgan, USB kabel uzilgan yoki 'Use Printer Offline' rejimi yoqilgan.";
+                p.RecommendedAction = p.IsNetwork
+                    ? "Printer Wi-Fi ga ulanganini tekshiring, so'ng 'Tarmoq va Xatolar' bo'limidan Ping/SNMP tekshiring."
+                    : "Printer tokda va USB kabel ulanganligini tekshiring, so'ng '1 Tugmada Tuzatish'ni bosing.";
                 return;
             }
 
-            if ((flags & 0x20000) != 0 || err == 5) // Low ink
+            if ((flags & 0x20000) != 0 || err == 5)
             {
                 p.Severity = HealthSeverity.Warning;
-                p.StatusSummary = "Siyoh kamaygan";
-                p.DiagnosticDetails = "Siyoh darajasi kam qolganligi haqida ogohlantirish.";
-                p.RecommendedAction = "Siyoh idishlarini tekshirib qo'ying.";
+                p.StatusSummary = "Siyoh / Toner kamaygan";
+                p.DiagnosticDetails = "Siyoh yoki toner kam qolganligi haqida ogohlantirish.";
+                p.RecommendedAction = "Siyoh/toner zaxirasini tekshirib qo'ying.";
                 return;
             }
 
-            if ((flags & 0x0400) != 0 || p.PrinterStatusCode == 4) // Printing
+            if ((flags & 0x0400) != 0 || p.PrinterStatusCode == 4)
             {
                 p.Severity = HealthSeverity.Ok;
                 p.StatusSummary = "Chop etmoqda...";
@@ -320,7 +373,7 @@ namespace PrinterGuard.Services
             p.Severity = HealthSeverity.Ok;
             p.StatusSummary = "Tayyor (Normal)";
             p.DiagnosticDetails = p.IsEpson && p.IsV4ClassDriver
-                ? "Printer tayyor. Eslatma: Windows standart V4 drayveri o'rnatilgan — apparat chistkasi to'g'ridan-to'g'ri USB orqali bajariladi."
+                ? "Printer tayyor. Windows V4 drayverida ham Epson apparat chistkasi to'g'ridan-to'g'ri USB orqali ishlaydi."
                 : "Printer normal holatda va chop etishga tayyor.";
             p.RecommendedAction = "Muammo aniqlanmadi.";
         }
@@ -357,14 +410,8 @@ namespace PrinterGuard.Services
         private static DateTime? ParseWmiDate(string wmiDate)
         {
             if (string.IsNullOrWhiteSpace(wmiDate)) return null;
-            try
-            {
-                return ManagementDateTimeConverter.ToDateTime(wmiDate);
-            }
-            catch
-            {
-                return null;
-            }
+            try { return ManagementDateTimeConverter.ToDateTime(wmiDate); }
+            catch { return null; }
         }
 
         private static string SafeStr(object obj) { return obj == null ? "" : obj.ToString(); }
