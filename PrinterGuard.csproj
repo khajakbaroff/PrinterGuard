@@ -38,6 +38,7 @@
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Management" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="System.ServiceProcess" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Windows.Forms" />
@@ -51,6 +52,9 @@
     <Compile Include="Services\PrinterMonitorService.cs" />
     <Compile Include="Services\PrinterFixService.cs" />
     <Compile Include="Services\EpsonCleaningService.cs" />
+    <Compile Include="Services\NetworkAndSnmpService.cs" />
+    <Compile Include="Services\BrandDiagnosticsService.cs" />
+    <Compile Include="Services\UpdateAndPromoService.cs" />
     <Compile Include="Services\TaskSchedulerService.cs" />
     <Compile Include="UI\DarkTheme.cs" />
     <Compile Include="UI\CustomControls.cs" />
