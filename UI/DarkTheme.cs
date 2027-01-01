@@ -9,35 +9,103 @@ namespace PrinterGuard.UI
 {
     public static class DarkTheme
     {
-        public static readonly Color BgWindow = Color.FromArgb(11, 17, 32);       // #0B1120
-        public static readonly Color BgSidebar = Color.FromArgb(15, 23, 42);      // #0F172A
-        public static readonly Color BgCard = Color.FromArgb(22, 32, 50);         // #162032
-        public static readonly Color BgCardHover = Color.FromArgb(30, 41, 59);    // #1E293B
-        public static readonly Color BgInput = Color.FromArgb(15, 23, 42);        // #0F172A
-        public static readonly Color BorderSubtle = Color.FromArgb(38, 53, 77);   // #26354D
-        public static readonly Color BorderStrong = Color.FromArgb(51, 65, 85);   // #334155
+        public static bool IsLight { get; private set; }
 
-        public static readonly Color TextPrimary = Color.FromArgb(241, 245, 249); // #F1F5F9
-        public static readonly Color TextSecondary = Color.FromArgb(148, 163, 184); // #94A3B8
-        public static readonly Color TextMuted = Color.FromArgb(100, 116, 139);   // #64748B
+        public static Color BgWindow { get; private set; }
+        public static Color BgSidebar { get; private set; }
+        public static Color BgCard { get; private set; }
+        public static Color BgCardAlt { get; private set; }
+        public static Color BgCardHover { get; private set; }
+        public static Color BgInput { get; private set; }
+        public static Color BorderSubtle { get; private set; }
+        public static Color BorderStrong { get; private set; }
 
-        public static readonly Color Accent = Color.FromArgb(14, 165, 233);       // #0EA5E9
-        public static readonly Color AccentHover = Color.FromArgb(56, 189, 248);  // #38BDF8
-        public static readonly Color AccentSoft = Color.FromArgb(20, 56, 86);
+        public static Color TextPrimary { get; private set; }
+        public static Color TextSecondary { get; private set; }
+        public static Color TextMuted { get; private set; }
 
-        public static readonly Color Success = Color.FromArgb(16, 185, 129);      // #10B981
-        public static readonly Color SuccessDark = Color.FromArgb(6, 78, 59);
-        public static readonly Color Warning = Color.FromArgb(245, 158, 11);      // #F59E0B
-        public static readonly Color WarningDark = Color.FromArgb(120, 53, 15);
-        public static readonly Color Danger = Color.FromArgb(239, 68, 68);        // #EF4444
-        public static readonly Color DangerDark = Color.FromArgb(127, 29, 29);
+        public static Color Accent { get; private set; }
+        public static Color AccentHover { get; private set; }
+        public static Color AccentSoft { get; private set; }
+        public static Color AccentText { get; private set; }
 
-        public static readonly Font FontTitle = new Font("Segoe UI", 15f, FontStyle.Bold);
+        public static Color Success { get; private set; }
+        public static Color SuccessDark { get; private set; }
+        public static Color Warning { get; private set; }
+        public static Color WarningDark { get; private set; }
+        public static Color Danger { get; private set; }
+        public static Color DangerDark { get; private set; }
+
+        public static readonly Font FontTitle = new Font("Segoe UI", 14.5f, FontStyle.Bold);
         public static readonly Font FontHeading = new Font("Segoe UI", 11.5f, FontStyle.Bold);
         public static readonly Font FontSubheading = new Font("Segoe UI", 10f, FontStyle.Bold);
         public static readonly Font FontBody = new Font("Segoe UI", 9.5f, FontStyle.Regular);
         public static readonly Font FontSmall = new Font("Segoe UI", 8.5f, FontStyle.Regular);
         public static readonly Font FontMono = new Font("Consolas", 9f, FontStyle.Regular);
+
+        static DarkTheme()
+        {
+            SetLightMode(false);
+        }
+
+        public static void SetLightMode(bool light)
+        {
+            IsLight = light;
+            if (!light)
+            {
+                BgWindow = Color.FromArgb(11, 17, 32);       // #0B1120
+                BgSidebar = Color.FromArgb(15, 23, 42);      // #0F172A
+                BgCard = Color.FromArgb(22, 32, 50);         // #162032
+                BgCardAlt = Color.FromArgb(19, 28, 45);
+                BgCardHover = Color.FromArgb(30, 41, 59);    // #1E293B
+                BgInput = Color.FromArgb(15, 23, 42);
+                BorderSubtle = Color.FromArgb(38, 53, 77);
+                BorderStrong = Color.FromArgb(51, 65, 85);
+
+                TextPrimary = Color.FromArgb(241, 245, 249);
+                TextSecondary = Color.FromArgb(148, 163, 184);
+                TextMuted = Color.FromArgb(100, 116, 139);
+
+                Accent = Color.FromArgb(14, 165, 233);
+                AccentHover = Color.FromArgb(56, 189, 248);
+                AccentSoft = Color.FromArgb(20, 56, 86);
+                AccentText = Color.FromArgb(56, 189, 248);
+
+                Success = Color.FromArgb(16, 185, 129);
+                SuccessDark = Color.FromArgb(6, 78, 59);
+                Warning = Color.FromArgb(245, 158, 11);
+                WarningDark = Color.FromArgb(120, 53, 15);
+                Danger = Color.FromArgb(239, 68, 68);
+                DangerDark = Color.FromArgb(127, 29, 29);
+            }
+            else
+            {
+                BgWindow = Color.FromArgb(241, 245, 249);    // #F1F5F9
+                BgSidebar = Color.FromArgb(255, 255, 255);   // #FFFFFF
+                BgCard = Color.FromArgb(255, 255, 255);      // #FFFFFF
+                BgCardAlt = Color.FromArgb(248, 250, 252);
+                BgCardHover = Color.FromArgb(226, 232, 240);
+                BgInput = Color.FromArgb(248, 250, 252);
+                BorderSubtle = Color.FromArgb(226, 232, 240);
+                BorderStrong = Color.FromArgb(203, 213, 225);
+
+                TextPrimary = Color.FromArgb(15, 23, 42);
+                TextSecondary = Color.FromArgb(71, 85, 105);
+                TextMuted = Color.FromArgb(100, 116, 139);
+
+                Accent = Color.FromArgb(2, 132, 199);
+                AccentHover = Color.FromArgb(14, 165, 233);
+                AccentSoft = Color.FromArgb(224, 242, 254);
+                AccentText = Color.FromArgb(3, 105, 161);
+
+                Success = Color.FromArgb(5, 150, 105);
+                SuccessDark = Color.FromArgb(5, 150, 105);
+                Warning = Color.FromArgb(217, 119, 6);
+                WarningDark = Color.FromArgb(217, 119, 6);
+                Danger = Color.FromArgb(220, 38, 38);
+                DangerDark = Color.FromArgb(220, 38, 38);
+            }
+        }
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -49,8 +117,7 @@ namespace PrinterGuard.UI
         {
             try
             {
-                int useImmersiveDarkMode = 1;
-                // Attribute 20 works on Windows 10 20H1+ and Windows 11; 19 on older Win10
+                int useImmersiveDarkMode = IsLight ? 0 : 1;
                 if (DwmSetWindowAttribute(form.Handle, 20, ref useImmersiveDarkMode, sizeof(int)) != 0)
                 {
                     DwmSetWindowAttribute(form.Handle, 19, ref useImmersiveDarkMode, sizeof(int));
@@ -80,11 +147,9 @@ namespace PrinterGuard.UI
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
 
-                // Paper top
                 using (var br = new SolidBrush(Color.FromArgb(226, 232, 240)))
                     g.FillRectangle(br, 8, 3, 16, 8);
 
-                // Printer body
                 using (var bodyPath = RoundedRect(new Rectangle(3, 10, 26, 13), 4))
                 using (var br = new SolidBrush(Color.FromArgb(51, 65, 85)))
                 using (var pen = new Pen(Color.FromArgb(148, 163, 184), 1.4f))
@@ -93,7 +158,6 @@ namespace PrinterGuard.UI
                     g.DrawPath(pen, bodyPath);
                 }
 
-                // Output paper bottom
                 using (var br = new SolidBrush(Color.FromArgb(241, 245, 249)))
                     g.FillRectangle(br, 8, 20, 16, 8);
                 using (var pen = new Pen(Color.FromArgb(100, 116, 139), 1.2f))
@@ -102,7 +166,6 @@ namespace PrinterGuard.UI
                     g.DrawLine(pen, 11, 26, 18, 26);
                 }
 
-                // Status dot bottom-right
                 using (var outline = new SolidBrush(Color.FromArgb(11, 17, 32)))
                     g.FillEllipse(outline, 19, 18, 13, 13);
                 using (var dot = new SolidBrush(badge))
@@ -155,10 +218,10 @@ namespace PrinterGuard.UI
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             grid.MultiSelect = false;
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            grid.RowTemplate.Height = 32;
+            grid.RowTemplate.Height = 31;
 
             grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-            grid.ColumnHeadersHeight = 34;
+            grid.ColumnHeadersHeight = 33;
             grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
             grid.ColumnHeadersDefaultCellStyle.BackColor = BgSidebar;
             grid.ColumnHeadersDefaultCellStyle.ForeColor = TextSecondary;
@@ -171,9 +234,9 @@ namespace PrinterGuard.UI
             grid.DefaultCellStyle.Font = FontBody;
             grid.DefaultCellStyle.Padding = new Padding(8, 0, 8, 0);
             grid.DefaultCellStyle.SelectionBackColor = AccentSoft;
-            grid.DefaultCellStyle.SelectionForeColor = Color.White;
+            grid.DefaultCellStyle.SelectionForeColor = IsLight ? TextPrimary : Color.White;
 
-            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(19, 28, 45);
+            grid.AlternatingRowsDefaultCellStyle.BackColor = BgCardAlt;
         }
     }
 }
