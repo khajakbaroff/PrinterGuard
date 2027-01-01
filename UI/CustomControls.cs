@@ -8,14 +8,12 @@ namespace PrinterGuard.UI
     public class DarkCardPanel : Panel
     {
         public int CornerRadius { get; set; }
-        public Color FillColor { get; set; }
-        public Color BorderColor { get; set; }
+        public Color? CustomFillColor { get; set; }
+        public Color? CustomBorderColor { get; set; }
 
         public DarkCardPanel()
         {
             CornerRadius = 10;
-            FillColor = DarkTheme.BgCard;
-            BorderColor = DarkTheme.BorderSubtle;
             DoubleBuffered = true;
             BackColor = Color.Transparent;
             Padding = new Padding(14);
@@ -24,10 +22,12 @@ namespace PrinterGuard.UI
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color fill = CustomFillColor ?? DarkTheme.BgCard;
+            Color border = CustomBorderColor ?? DarkTheme.BorderSubtle;
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = DarkTheme.RoundedRect(rect, CornerRadius))
-            using (var brush = new SolidBrush(FillColor))
-            using (var pen = new Pen(BorderColor, 1f))
+            using (var brush = new SolidBrush(fill))
+            using (var pen = new Pen(border, 1f))
             {
                 e.Graphics.FillPath(brush, path);
                 e.Graphics.DrawPath(pen, path);
@@ -36,8 +36,19 @@ namespace PrinterGuard.UI
         }
     }
 
+    public enum ButtonRole
+    {
+        Custom = 0,
+        Primary = 1,
+        Secondary = 2,
+        Success = 3,
+        Warning = 4,
+        Danger = 5
+    }
+
     public class ModernButton : Button
     {
+        public ButtonRole Role { get; set; }
         public Color NormalColor { get; set; }
         public Color HoverColor { get; set; }
         public Color BorderColor { get; set; }
@@ -49,6 +60,7 @@ namespace PrinterGuard.UI
         {
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
+            Role = ButtonRole.Custom;
             NormalColor = DarkTheme.Accent;
             HoverColor = DarkTheme.AccentHover;
             BorderColor = Color.Transparent;
@@ -60,19 +72,8 @@ namespace PrinterGuard.UI
             DoubleBuffered = true;
         }
 
-        protected override void OnMouseEnter(EventArgs e)
-        {
-            _hovered = true;
-            Invalidate();
-            base.OnMouseEnter(e);
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            _hovered = false;
-            Invalidate();
-            base.OnMouseLeave(e);
-        }
+        protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hovered = false; Invalidate(); base.OnMouseLeave(e); }
 
         protected override void OnPaint(PaintEventArgs pevent)
         {
@@ -84,17 +85,60 @@ namespace PrinterGuard.UI
             using (var clearBrush = new SolidBrush(parentBg))
                 g.FillRectangle(clearBrush, ClientRectangle);
 
-            Color fill = !Enabled ? Color.FromArgb(40, 52, 70) : (_hovered ? HoverColor : NormalColor);
-            Color fg = !Enabled ? DarkTheme.TextMuted : ForeColor;
+            Color normal = NormalColor;
+            Color hover = HoverColor;
+            Color border = BorderColor;
+            Color fg = ForeColor;
+
+            if (Role == ButtonRole.Primary)
+            {
+                normal = DarkTheme.Accent;
+                hover = DarkTheme.AccentHover;
+                fg = Color.White;
+                border = Color.Transparent;
+            }
+            else if (Role == ButtonRole.Secondary)
+            {
+                normal = DarkTheme.BgCard;
+                hover = DarkTheme.BgCardHover;
+                border = DarkTheme.BorderStrong;
+                fg = DarkTheme.TextPrimary;
+            }
+            else if (Role == ButtonRole.Success)
+            {
+                normal = DarkTheme.SuccessDark;
+                hover = DarkTheme.Success;
+                fg = Color.White;
+                border = Color.Transparent;
+            }
+            else if (Role == ButtonRole.Warning)
+            {
+                normal = DarkTheme.WarningDark;
+                hover = DarkTheme.Warning;
+                fg = Color.White;
+                border = Color.Transparent;
+            }
+            else if (Role == ButtonRole.Danger)
+            {
+                normal = DarkTheme.DangerDark;
+                hover = DarkTheme.Danger;
+                fg = Color.White;
+                border = Color.Transparent;
+            }
+
+            Color fill = !Enabled
+                ? (DarkTheme.IsLight ? Color.FromArgb(203, 213, 225) : Color.FromArgb(40, 52, 70))
+                : (_hovered ? hover : normal);
+            if (!Enabled) fg = DarkTheme.TextMuted;
 
             var rect = new Rectangle(0, 0, Width - 1, Height - 1);
             using (var path = DarkTheme.RoundedRect(rect, CornerRadius))
             using (var brush = new SolidBrush(fill))
             {
                 g.FillPath(brush, path);
-                if (BorderColor != Color.Transparent)
+                if (border != Color.Transparent)
                 {
-                    using (var pen = new Pen(BorderColor, 1f))
+                    using (var pen = new Pen(border, 1f))
                         g.DrawPath(pen, path);
                 }
             }
@@ -119,7 +163,7 @@ namespace PrinterGuard.UI
             Text = text;
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
-            Height = 42;
+            Height = 40;
             Dock = DockStyle.Top;
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             Cursor = Cursors.Hand;
@@ -150,7 +194,7 @@ namespace PrinterGuard.UI
                     g.FillRectangle(bar, 8, 9, 4, Height - 18);
             }
 
-            Color fg = IsActive ? DarkTheme.AccentHover : (_hovered ? DarkTheme.TextPrimary : DarkTheme.TextSecondary);
+            Color fg = IsActive ? DarkTheme.AccentText : (_hovered ? DarkTheme.TextPrimary : DarkTheme.TextSecondary);
             var textRect = new Rectangle(24, 0, Width - 32, Height);
             TextRenderer.DrawText(
                 g,
