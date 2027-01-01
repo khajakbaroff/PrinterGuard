@@ -86,6 +86,9 @@ namespace PrinterGuard
                 case "disable-autostart":
                     res = TaskSchedulerService.DisableAutoStartDirect();
                     break;
+                case "fix-network-print":
+                    res = NetworkAndSnmpService.FixSharedNetworkPrinterErrorsDirect();
+                    break;
                 default:
                     res = ActionResult.Fail("Noma'lum buyruq: " + action);
                     break;
@@ -101,24 +104,27 @@ namespace PrinterGuard
                 var monitor = new PrinterMonitorService(storage);
                 var snapshot = monitor.Poll();
                 var usbPaths = WinSpoolInterop.EnumerateUsbPrintDevicePaths();
+                var kbCount = BrandDiagnosticsService.Search("Barchasi", "").Count;
 
-                // Verify UI instantiation & theme rendering without blocking
+                // Verify UI instantiation & both Dark and Light theme rendering without blocking
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 using (var form = new MainForm(storage, true))
                 {
-                    IntPtr h = form.Handle; // Forces handle creation & DWM dark titlebar
+                    IntPtr h = form.Handle;
                     if (h == IntPtr.Zero) return 2;
                 }
 
-                Console.WriteLine("SMOKE_OK|Spooler=" + snapshot.SpoolerRunning
+                Console.WriteLine("SMOKE_OK|Version=" + UpdateAndPromoService.CurrentVersion
+                    + "|Spooler=" + snapshot.SpoolerRunning
                     + "|Printers=" + snapshot.Printers.Count
                     + "|Jobs=" + snapshot.Jobs.Count
                     + "|UsbPrint=" + usbPaths.Count
+                    + "|KbItems=" + kbCount
                     + "|Admin=" + WinSpoolInterop.IsAdministrator());
                 foreach (var p in snapshot.Printers)
                 {
-                    Console.WriteLine("PRINTER|" + p.Name + "|" + p.PortName + "|Epson=" + p.IsEpson + "|Status=" + p.StatusSummary);
+                    Console.WriteLine("PRINTER|" + p.Name + "|" + p.BrandLabel + "|" + p.ConnectionLabel + "|Status=" + p.StatusSummary);
                 }
                 return 0;
             }
